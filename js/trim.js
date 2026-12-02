@@ -12,7 +12,7 @@ const MIN_TRIM = 0.015;
 // near = นับเป็นสีขอบ, pure = สีขอบสนิทแบบหน้าจอ
 const COLORS = {
   black: {
-    near: (mx) => mx <= 24,
+    near: (mx) => mx <= 40, // รวมแถบเทาเข้มของแอป (เช่น หัวแอปดูรูป)
     pure: (mx, mn) => mx <= 12 && mx - mn <= 6,
   },
   white: {
@@ -69,9 +69,36 @@ function detectOne(src, sw, sh, color, reg) {
     return -1;
   };
 
-  const top = scan(H, (y) => rowFrac(edge, y, 0, W), 0, 1);
+  // แบ่งภาพเป็นช่วงๆ ด้วยแถบสีขอบสนิทที่กว้างพอ (เช่น พื้นดำระหว่างหัวแอปกับเนื้อหา)
+  // แล้วเลือกช่วงที่มีเนื้อหาสูงที่สุด — หัวแอป/ปุ่มเล็กๆ ที่ลอยอยู่บนพื้นดำจึงถูกตัดทิ้งไปด้วย
+  const minGap = Math.max(RUN, Math.round(H * 0.02));
+  const blocks = [];
+  let start = 0;
+  for (let y = 0; y < H; ) {
+    if (rowFrac(solid, y, 0, W) >= 0.98) {
+      let e = y;
+      while (e < H && rowFrac(solid, e, 0, W) >= 0.98) e++;
+      if (e - y >= minGap) {
+        if (y > start) blocks.push([start, y - 1]);
+        start = e;
+      }
+      y = e;
+    } else y++;
+  }
+  if (start < H) blocks.push([start, H - 1]);
+  let top = -1;
+  let bottom = -1;
+  for (const [b0, b1] of blocks) {
+    const len = b1 - b0 + 1;
+    const t = scan(len, (i) => rowFrac(edge, b0 + i, 0, W), 0, 1);
+    if (t < 0) continue;
+    const bt = scan(len, (i) => rowFrac(edge, b0 + i, 0, W), len - 1, -1);
+    if (bt - t > bottom - top) {
+      top = b0 + t;
+      bottom = b0 + bt;
+    }
+  }
   if (top < 0) return null;
-  const bottom = scan(H, (y) => rowFrac(edge, y, 0, W), H - 1, -1);
   const left = scan(W, (x) => colFrac(edge, x, top, bottom + 1), 0, 1);
   const right = scan(W, (x) => colFrac(edge, x, top, bottom + 1), W - 1, -1);
   if (left < 0 || right <= left || bottom <= top) return null;
@@ -109,7 +136,8 @@ function detectOne(src, sw, sh, color, reg) {
   if ((W - x1) / W < MIN_TRIM) x1 = W;
   if ((H - y1) / H < MIN_TRIM) y1 = H;
   if (!x0 && !y0 && x1 === W && y1 === H) return null;
-  if (((x1 - x0) / W) * ((y1 - y0) / H) < 0.2) return null;
+  // เนื้อหาเป็นแถบบางๆ ได้ (เช่น ตารางในภาพแคปจากแอปดูรูป) — มีด่านตรวจแถบสีสนิท/ขอบตรงกันพลาดอยู่แล้ว
+  if (((x1 - x0) / W) * ((y1 - y0) / H) < 0.03) return null;
   // แปลงกลับเป็นสัดส่วนของรูปเต็ม
   return {
     x: R.x + (x0 / W) * R.w,
