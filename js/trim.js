@@ -122,10 +122,17 @@ function detectOne(src, sw, sh, color, reg) {
     for (let i = 0; i < n; i++) if (fn(i) >= 0.98) k++;
     return k / n >= 0.6;
   };
-  if (!band(top, (y) => rowFrac(solid, y, 0, W))) return null;
-  if (!band(H - 1 - bottom, (i) => rowFrac(solid, H - 1 - i, 0, W))) return null;
-  if (!band(left, (x) => colFrac(solid, x, top, bottom + 1))) return null;
-  if (!band(W - 1 - right, (i) => colFrac(solid, W - 1 - i, top, bottom + 1))) return null;
+  // หรือ: ติดขอบเนื้อหามีแถบสีสนิทกว้างพอ (ภาพแคปจากแอปดูรูป ที่หัวแอปสูงกว่าพื้นดำ)
+  const touch = (n, fn) => {
+    let k = 0;
+    while (k < n && fn(k) >= 0.98) k++;
+    return k >= minGap;
+  };
+  const bandOk = (n, fnFromEdge, fnFromOut) => band(n, fnFromOut) || touch(n, fnFromEdge);
+  if (!bandOk(top, (i) => rowFrac(solid, top - 1 - i, 0, W), (y) => rowFrac(solid, y, 0, W))) return null;
+  if (!bandOk(H - 1 - bottom, (i) => rowFrac(solid, bottom + 1 + i, 0, W), (i) => rowFrac(solid, H - 1 - i, 0, W))) return null;
+  if (!bandOk(left, (i) => colFrac(solid, left - 1 - i, top, bottom + 1), (x) => colFrac(solid, x, top, bottom + 1))) return null;
+  if (!bandOk(W - 1 - right, (i) => colFrac(solid, right + 1 + i, top, bottom + 1), (i) => colFrac(solid, W - 1 - i, top, bottom + 1))) return null;
 
   let x0 = left > 0 ? left + 1 : 0;
   let y0 = top > 0 ? top + 1 : 0;
